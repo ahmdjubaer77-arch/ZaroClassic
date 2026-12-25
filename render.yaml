@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: zaroclassic-api
+    runtime: node
+    buildCommand: npm ci
+    startCommand: npm run start:server
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FRONTEND_URL
+        value: https://zaro-classic.vercel.app
+      - key: CORS_ORIGINS
+        value: https://zaro-classic.vercel.app
+      - key: MONGODB_URI
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

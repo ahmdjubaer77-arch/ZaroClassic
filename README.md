@@ -38,13 +38,32 @@ allow the development machine's IP in Network Access, and select **Connect →
 Drivers** to copy the Node.js connection string. The API waits for MongoDB
 before listening and closes the database connection during graceful shutdown.
 
-`VITE_API_BASE_URL` configures the frontend API URL. Vite
+`VITE_API_URL` configures the frontend API URL (`VITE_API_BASE_URL` remains
+supported as a legacy alias). Vite
 variables prefixed with `VITE_` are exposed to browser code; do not put secrets
 in them. `.env.example` contains placeholders only.
 
 The health endpoint is `GET http://localhost:5000/api/v1/health`. It returns
 the API status, current timestamp, and process uptime. Development mode logs
 requests; errors are returned through centralized middleware.
+
+## Vercel and Render deployment
+
+The Vercel project serves the Vite build and proxies `/api/*` requests to the
+Render API. Set the Vercel build environment variable `VITE_API_URL` to
+`/api/v1` for Production (and Preview if used), then redeploy. Do not set it to
+the Render hostname: the same-origin proxy keeps session cookies available in
+browsers that block third-party cookies. `vercel.json` contains the API proxy
+and client-side route fallback.
+
+`render.yaml` describes the Express web service and its health check. Set
+`MONGODB_URI` in Render's environment settings; optionally configure the
+Cloudinary variables there for admin product-image uploads. Render supplies
+`PORT`. The API uses `FRONTEND_URL` and `CORS_ORIGINS` set to
+`https://zaro-classic.vercel.app` by the blueprint. After deploy, verify
+`https://zaroclassic.onrender.com/api/v1/health` returns a healthy response.
+Vite environment variables are embedded at build time, so redeploy Vercel
+after changing `VITE_API_URL`.
 
 ## Product API
 
