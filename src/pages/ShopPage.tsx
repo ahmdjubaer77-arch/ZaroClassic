@@ -5,51 +5,55 @@ import { PageContainer } from '../components/layout/PageContainer'
 import { ProductGrid } from '../components/products/ProductGrid'
 import { ProductFilters } from '../components/shop/ProductFilters'
 import { SortDropdown, type ProductSort } from '../components/shop/SortDropdown'
-import { shopProducts } from '../data/shop'
+import { useStoreCatalog } from '../context/useStoreCatalog'
 
 const PAGE_SIZE = 6
-const CATEGORY_NAMES = Array.from(
-  new Set(shopProducts.map((product) => product.category)),
-)
-const PRICE_CEILING = Math.max(
-  6000,
-  ...shopProducts.map((product) => product.priceValue),
-)
-const SIZE_OPTIONS = ['S', 'M', 'L', 'XL', 'XXL', '30', '32', '34', '36', 'One size']
 const SHOP_HERO_IMAGE =
   'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=2200&q=85'
-const COLOR_OPTIONS = Array.from(
-  new Map(
-    shopProducts
-      .flatMap((product) => product.swatches ?? [])
-      .map((swatch) => [swatch.name, swatch]),
-  ).values(),
-)
 
 export function ShopPage() {
+  const {
+    products,
+    categories: storeCategories,
+    isLoading,
+    error,
+    refresh,
+  } = useStoreCatalog()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
   const [minPrice, setMinPrice] = useState(0)
-  const [maxPrice, setMaxPrice] = useState(PRICE_CEILING)
+  const [selectedMaxPrice, setSelectedMaxPrice] = useState<number | null>(null)
   const [selectedSizes, setSelectedSizes] = useState<string[]>([])
   const [selectedColors, setSelectedColors] = useState<string[]>([])
   const [sort, setSort] = useState<ProductSort>('newest')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-  const categories = CATEGORY_NAMES.map((name) => ({
-    name,
-    count: shopProducts.filter((product) => product.category === name).length,
+  const priceCeiling = Math.max(1, ...products.map((product) => product.priceValue))
+  const maxPrice = Math.min(selectedMaxPrice ?? priceCeiling, priceCeiling)
+  const categories = storeCategories.map((category) => ({
+    name: category.name,
+    count: products.filter((product) => product.categorySlug === category.slug).length,
   }))
+  const sizes = Array.from(new Set(products.flatMap((product) => product.sizes)))
+    .sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
+  const colors = Array.from(
+    new Map(products.flatMap((product) => product.swatches).map((swatch) => [
+      swatch.name,
+      swatch,
+    ])).values(),
+  )
 
   const filteredProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
 
-    return shopProducts
+    return products
       .filter((product) => {
         const matchesQuery =
           !normalizedQuery ||
-          `${product.name} ${product.category}`.toLowerCase().includes(normalizedQuery)
+          `${product.name} ${product.category} ${product.description}`
+            .toLowerCase()
+            .includes(normalizedQuery)
         const matchesCategory =
           selectedCategories.length === 0 ||
           selectedCategories.includes(product.category)
@@ -76,11 +80,12 @@ export function ShopPage() {
       .sort((left, right) => {
         if (sort === 'price-asc') return left.priceValue - right.priceValue
         if (sort === 'price-desc') return right.priceValue - left.priceValue
-        return right.releasedAt.localeCompare(left.releasedAt)
+        return right.createdAt.localeCompare(left.createdAt)
       })
   }, [
     maxPrice,
     minPrice,
+    products,
     query,
     selectedCategories,
     selectedColors,
@@ -94,13 +99,13 @@ export function ShopPage() {
     selectedSizes.length > 0 ||
     selectedColors.length > 0 ||
     minPrice > 0 ||
-    maxPrice < PRICE_CEILING
+    maxPrice < priceCeiling
 
   function resetFilters() {
     setSearchParams({})
     setSelectedCategories([])
     setMinPrice(0)
-    setMaxPrice(PRICE_CEILING)
+    setSelectedMaxPrice(null)
     setSelectedSizes([])
     setSelectedColors([])
     setVisibleCount(PAGE_SIZE)
@@ -146,7 +151,7 @@ export function ShopPage() {
             categories={categories}
             hasActiveFilters={hasActiveFilters}
             maxPrice={maxPrice}
-            priceCeiling={PRICE_CEILING}
+            priceCeiling={priceCeiling}
             minPrice={minPrice}
             onCategoryToggle={(category) =>
               updateFilter(
@@ -164,7 +169,7 @@ export function ShopPage() {
                   : [...selectedColors, color],
               )
             }
-            onMaxPriceChange={(price) => updateFilter(setMaxPrice, price)}
+            onMaxPriceChange={(price) => updateFilter(setSelectedMaxPrice, price)}
             onMinPriceChange={(price) => updateFilter(setMinPrice, price)}
             onReset={resetFilters}
             onSizeToggle={(size) =>
@@ -178,8 +183,8 @@ export function ShopPage() {
             selectedCategories={selectedCategories}
             selectedColors={selectedColors}
             selectedSizes={selectedSizes}
-            sizes={SIZE_OPTIONS}
-            colors={COLOR_OPTIONS}
+            sizes={sizes}
+            colors={colors}
           />
 
           <section aria-label="Shop products" className="mt-5 min-w-0 lg:mt-0">
@@ -231,7 +236,24 @@ export function ShopPage() {
               </div>
             </div>
 
-            <ProductGrid products={visibleProducts} viewMode={viewMode} />
+            {isLoading ? (
+              <p aria-live="polite" className="py-16 text-center text-sm text-ink-muted">
+                Loading products…
+              </p>
+            ) : error ? (
+              <div className="py-12 text-center">
+                <p className="text-sm text-red-800" role="alert">{error}</p>
+                <button
+                  className="mt-4 text-xs font-semibold underline underline-offset-4"
+                  onClick={() => void refresh()}
+                  type="button"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <ProductGrid products={visibleProducts} viewMode={viewMode} />
+            )}
 
             {visibleCount < filteredProducts.length && (
               <div className="mt-12 text-center">

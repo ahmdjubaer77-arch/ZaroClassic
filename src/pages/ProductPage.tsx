@@ -7,7 +7,6 @@ import {
   Ruler,
   ShieldCheck,
   ShoppingBag,
-  Star,
   Truck,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -18,17 +17,17 @@ import { SizeGuideModal } from '../components/products/SizeGuideModal'
 import { PageContainer } from '../components/layout/PageContainer'
 import { SectionTitle } from '../components/ui'
 import { useCartCount } from '../context/useCartCount'
+import { useStoreCatalog } from '../context/useStoreCatalog'
 import { useCustomerWishlist } from '../context/useCustomerWishlist'
-import { shopProducts } from '../data/shop'
-import { productDetails, type ProductDetail } from '../data/productDetails'
 import { CustomerApiError } from '../lib/customerApi'
+import { formatPrice } from '../lib/formatPrice'
+import type { StorefrontProduct } from '../lib/storefrontApi'
 import { NotFoundPage } from './NotFoundPage'
 
-function formatPrice(price: number) {
-  return `৳${price.toLocaleString('en-US')}`
-}
-
-function ProductDetailContent({ product }: { product: ProductDetail }) {
+function ProductDetailContent({ product, products }: {
+  product: StorefrontProduct
+  products: StorefrontProduct[]
+}) {
   const navigate = useNavigate()
   const { addItem, cartLines, openCart } = useCartCount()
   const {
@@ -55,6 +54,9 @@ function ProductDetailContent({ product }: { product: ProductDetail }) {
     selectedColor && selectedSize
       ? `${selectedColor}|${selectedSize}`
       : ''
+  const selectedVariant = product.variants.find(
+    (variant) => `${variant.color.name}|${variant.size}` === variantKey,
+  )
   const availableStock = variantKey
     ? (product.stockByVariant[variantKey] ?? 0)
     : null
@@ -87,10 +89,11 @@ function ProductDetailContent({ product }: { product: ProductDetail }) {
             ? `Only ${remainingStock} more can be added in this combination.`
             : `${remainingStock} available to add — ready to ship.`
   const relatedProducts = [
-    ...shopProducts.filter(
-      (item) => item.category === product.category && item.slug !== product.slug,
+    ...products.filter(
+      (item) =>
+        item.categorySlug === product.categorySlug && item.slug !== product.slug,
     ),
-    ...shopProducts.filter((item) => item.category !== product.category),
+    ...products.filter((item) => item.categorySlug !== product.categorySlug),
   ].slice(0, 4)
 
   async function handleWishlistToggle() {
@@ -181,7 +184,7 @@ function ProductDetailContent({ product }: { product: ProductDetail }) {
         <div className="grid gap-9 lg:grid-cols-[minmax(0,1.15fr)_minmax(22rem,0.85fr)] lg:gap-14 xl:gap-16">
           <ProductGallery
             description={product.description}
-            images={product.gallery}
+            images={product.images}
             productName={product.name}
           />
 
@@ -199,28 +202,6 @@ function ProductDetailContent({ product }: { product: ProductDetail }) {
                         : product.label}
                     </span>
                   )}
-                  {product.rating !== undefined &&
-                    product.reviewCount !== undefined && (
-                      <div
-                        aria-label={`Rated ${product.rating} out of 5, ${product.reviewCount} reviews`}
-                        className="inline-flex items-center gap-1.5 text-xs"
-                      >
-                        <span className="flex items-center gap-0.5 text-[#b28a52]">
-                          {Array.from({ length: 5 }, (_, index) => (
-                            <Star
-                              aria-hidden="true"
-                              className="size-3 fill-current"
-                              key={index}
-                              strokeWidth={1.5}
-                            />
-                          ))}
-                        </span>
-                        <span className="font-semibold">{product.rating}</span>
-                        <span className="text-ink-muted">
-                          ({product.reviewCount} reviews)
-                        </span>
-                      </div>
-                    )}
                 </div>
               </div>
               <button
@@ -252,16 +233,20 @@ function ProductDetailContent({ product }: { product: ProductDetail }) {
               <span className="text-2xl font-semibold tracking-tight">
                 {formatPrice(product.priceValue)}
               </span>
-              <span className="text-sm text-ink-muted line-through decoration-ink-muted/70">
-                {formatPrice(product.originalPriceValue)}
-              </span>
-              <span className="glass-chip inline-flex min-h-7 items-center rounded-full border border-sand/30 px-2.5 text-[0.58rem] font-semibold uppercase tracking-[0.1em] text-stone">
-                Save{' '}
-                {Math.round(
-                  (1 - product.priceValue / product.originalPriceValue) * 100,
-                )}
-                %
-              </span>
+              {product.priceValue < product.regularPriceValue && (
+                <>
+                  <span className="text-sm text-ink-muted line-through decoration-ink-muted/70">
+                    {formatPrice(product.regularPriceValue)}
+                  </span>
+                  <span className="glass-chip inline-flex min-h-7 items-center rounded-full border border-sand/30 px-2.5 text-[0.58rem] font-semibold uppercase tracking-[0.1em] text-stone">
+                    Save{' '}
+                    {Math.round(
+                      (1 - product.priceValue / product.regularPriceValue) * 100,
+                    )}
+                    %
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="mt-7 border-t border-border/80 pt-6">
@@ -435,6 +420,11 @@ function ProductDetailContent({ product }: { product: ProductDetail }) {
             >
               {stockMessage}
             </p>
+            {selectedVariant && (
+              <p className="mt-2 text-xs text-ink-muted">
+                SKU: {selectedVariant.sku}
+              </p>
+            )}
 
             <div className="mt-6 grid gap-3 border-y border-border/80 py-4 sm:grid-cols-3">
               <div className="flex items-center gap-2.5 text-[0.65rem]">
@@ -481,12 +471,12 @@ function ProductDetailContent({ product }: { product: ProductDetail }) {
                   Product details
                 </summary>
                 <div className="grid grid-cols-2 gap-3 pb-4 text-xs">
-                  <span className="text-ink-muted">Material</span>
-                  <span>{product.material}</span>
-                  <span className="text-ink-muted">Fit</span>
-                  <span>{product.fit}</span>
-                  <span className="text-ink-muted">Care</span>
-                  <span>Follow care label instructions</span>
+                  <span className="text-ink-muted">Category</span>
+                  <span>{product.category}</span>
+                  <span className="text-ink-muted">Available variants</span>
+                  <span>{product.variants.length}</span>
+                  <span className="text-ink-muted">Product code</span>
+                  <span>{product.variants.map((variant) => variant.sku).join(', ')}</span>
                 </div>
               </details>
               <details className="border-b border-border">
@@ -552,9 +542,37 @@ function ProductDetailContent({ product }: { product: ProductDetail }) {
 
 export function ProductPage() {
   const { slug } = useParams()
-  const product = productDetails.find((item) => item.slug === slug)
+  const { products, isLoading, error, refresh } = useStoreCatalog()
+  const product = products.find((item) => item.slug === slug)
 
+  if (isLoading) {
+    return (
+      <PageContainer className="py-20 text-center text-sm text-ink-muted">
+        Loading product…
+      </PageContainer>
+    )
+  }
+  if (error) {
+    return (
+      <PageContainer className="py-20 text-center">
+        <p className="text-sm text-red-800" role="alert">{error}</p>
+        <button
+          className="mt-4 text-xs font-semibold underline underline-offset-4"
+          onClick={() => void refresh()}
+          type="button"
+        >
+          Try again
+        </button>
+      </PageContainer>
+    )
+  }
   if (!product) return <NotFoundPage />
 
-  return <ProductDetailContent key={product.slug} product={product} />
+  return (
+    <ProductDetailContent
+      key={product.slug}
+      product={product}
+      products={products}
+    />
+  )
 }

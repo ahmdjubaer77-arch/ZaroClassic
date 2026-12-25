@@ -6,10 +6,11 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import type { Category } from '../../data/homepage'
+import { homepageHeroImage } from '../../data/homepage'
+import type { StorefrontCategory } from '../../lib/storefrontApi'
 
 type CategoryCardProps = {
-  category: Category
+  category: StorefrontCategory
   featured?: boolean
   mobile?: boolean
 }
@@ -41,13 +42,13 @@ export function CategoryCard({
           ? 'aspect-[1.05/1] rounded-[1.6rem] lg:aspect-[1.13/1]'
           : 'aspect-[1.55/1] rounded-[1.35rem]'
       }`}
-      to={category.href ?? `/category/${category.slug}`}
+      to={`/category/${category.slug}`}
     >
       <img
-        alt={category.alt}
+        alt={`${category.name} collection`}
         className="size-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.045]"
         loading="lazy"
-        src={category.image}
+        src={category.image || homepageHeroImage}
       />
       <span
         aria-hidden="true"
@@ -94,7 +95,7 @@ export function CategoryCard({
                     : 'text-[0.62rem] sm:text-xs'
               }`}
             >
-              {category.subtitle}
+              {category.description || 'Explore the collection'}
             </p>
           </div>
         </div>

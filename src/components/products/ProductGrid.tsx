@@ -1,8 +1,8 @@
-import type { ShopProduct } from '../../data/shop'
+import type { StorefrontProduct } from '../../lib/storefrontApi'
 import { ProductCard } from './ProductCard'
 
 type ProductGridProps = {
-  products: ShopProduct[]
+  products: StorefrontProduct[]
   viewMode?: 'grid' | 'list'
 }
 

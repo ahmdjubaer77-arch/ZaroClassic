@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { ProductDetail } from '../data/productDetails'
+import type { StorefrontProduct } from '../lib/storefrontApi'
 
 export type CartItem = {
   productSlug: string
@@ -10,7 +10,7 @@ export type CartItem = {
 
 export type CartLine = CartItem & {
   id: string
-  product: ProductDetail
+  product: StorefrontProduct
   availableStock: number
 }
 

@@ -1,11 +1,11 @@
 import { ArrowRight, MoreHorizontal } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import type { Category } from '../../data/homepage'
+import type { StorefrontCategory } from '../../lib/storefrontApi'
 import { homepageHeroImage } from '../../data/homepage'
 import { CategoryCard } from './CategoryCard'
 
 type CategoryGridProps = {
-  categories: Category[]
+  categories: StorefrontCategory[]
 }
 
 export function CategoryGrid({ categories }: CategoryGridProps) {

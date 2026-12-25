@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import type { HomeProduct } from '../../data/homepage'
+import type { StorefrontProduct } from '../../lib/storefrontApi'
 import { ProductCard } from '../products/ProductCard'
 import { PageContainer } from '../layout/PageContainer'
 import { Eyebrow, SectionTitle } from '../ui'
@@ -10,9 +10,11 @@ type ProductGridSectionProps = {
   id: string
   eyebrow: string
   title: string
-  products: HomeProduct[]
+  products: StorefrontProduct[]
   filters?: string[]
   description?: string
+  isLoading?: boolean
+  error?: string
 }
 
 function getSlideStep(element: HTMLDivElement) {
@@ -31,6 +33,8 @@ export function ProductGridSection({
   products,
   filters,
   description,
+  isLoading = false,
+  error = '',
 }: ProductGridSectionProps) {
   const [activeFilter, setActiveFilter] = useState('All')
   const [activeSlide, setActiveSlide] = useState(0)
@@ -143,7 +147,17 @@ export function ProductGridSection({
         <div className="mb-7 flex flex-wrap items-end justify-between gap-5 sm:mb-9">
           <div className="max-w-2xl">
             <Eyebrow className="mb-2">{eyebrow}</Eyebrow>
-            {filters ? (
+            {!visibleProducts.length ? (
+              <p
+                aria-live="polite"
+                className="border-y border-border py-16 text-center text-sm text-ink-muted"
+                role={error ? 'alert' : undefined}
+              >
+                {isLoading
+                  ? 'Loading products…'
+                  : error || 'No products available yet.'}
+              </p>
+            ) : filters ? (
               <h2
                 className="font-display text-4xl font-normal leading-tight tracking-[-0.04em] text-obsidian sm:text-5xl lg:text-6xl"
                 id={`${id}-title`}
@@ -222,7 +236,7 @@ export function ProductGridSection({
                   key={`${product.slug}-${index}`}
                 >
                   <ProductCard
-                    badge={id === 'best-sellers' ? 'Bestseller' : undefined}
+                    badge={id === 'featured-products' ? 'Featured' : undefined}
                     product={product}
                     variant="editorial"
                   />

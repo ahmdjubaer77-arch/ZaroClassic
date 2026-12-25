@@ -21,6 +21,7 @@ import { Input } from '../ui/Input'
 import { AdminDialog } from './AdminDialog'
 
 type ImageAsset = { url: string; publicId: string }
+const missingImageMessage = 'Upload at least one product image before saving.'
 
 type VariantDraft = {
   key: string
@@ -95,6 +96,7 @@ export function ProductEditorDialog({
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [isComplete, setIsComplete] = useState(false)
   const [isArchiving, setIsArchiving] = useState(false)
 
   function updateVariant(key: string, patch: Partial<VariantDraft>) {
@@ -182,7 +184,7 @@ export function ProductEditorDialog({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isSaving || isUploading) return
+    if (isComplete || isSaving || isUploading) return
     setError('')
     setSuccess('')
     const normalizedVariants = variants.map((variant) => ({
@@ -203,7 +205,10 @@ export function ProductEditorDialog({
       return
     }
     if (!images.length) {
-      setError('Upload at least one product image before saving.')
+      setError(missingImageMessage)
+      document
+        .getElementById('product-image-upload')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
     if (!variants.length) {
@@ -229,6 +234,7 @@ export function ProductEditorDialog({
       await saveAdminProduct(product?._id ?? null, body)
       setNewUploads([])
       setSuccess(product ? 'Product changes saved.' : 'Product created successfully.')
+      setIsComplete(true)
       onSaved()
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : 'Product could not be saved.')
@@ -248,6 +254,7 @@ export function ProductEditorDialog({
     try {
       await archiveAdminProduct(product._id)
       setSuccess('Product archived from the storefront.')
+      setIsComplete(true)
       onSaved()
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : 'Product could not be archived.')
@@ -275,7 +282,10 @@ export function ProductEditorDialog({
       )}
       <form className="space-y-5" onSubmit={handleSubmit}>
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(260px,.85fr)]">
-          <section className="rounded-2xl border border-[#e9e5dd] bg-white/75 p-4 sm:p-5">
+          <section
+            className="rounded-2xl border border-[#e9e5dd] bg-white/75 p-4 sm:p-5"
+            id="product-image-upload"
+          >
             <h3 className="mb-4 flex items-center gap-2 font-display text-lg">
               <Box aria-hidden="true" size={18} /> Product information
             </h3>
@@ -407,7 +417,15 @@ export function ProductEditorDialog({
                   })}
                 </div>
               ) : (
-                <p className="mt-2 text-center text-[0.65rem] text-ink-muted">Add at least one product image.</p>
+                <p
+                  aria-live={error === missingImageMessage ? 'assertive' : undefined}
+                  className={`mt-2 text-center text-[0.65rem] ${error === missingImageMessage ? 'text-red-800' : 'text-ink-muted'}`}
+                  role={error === missingImageMessage ? 'alert' : undefined}
+                >
+                  {error === missingImageMessage
+                    ? missingImageMessage
+                    : 'Add at least one product image.'}
+                </p>
               )}
             </section>
 
@@ -546,9 +564,9 @@ export function ProductEditorDialog({
               onClick={() => void handleClose()}
               type="button"
             >
-              {success ? 'Done' : 'Cancel'}
+              {isComplete ? 'Done' : 'Cancel'}
             </button>
-            {!success && (
+            {!isComplete && (
               <button
                 className="inline-flex min-h-10 items-center gap-2 rounded-full bg-obsidian px-5 text-xs font-semibold text-white transition-colors hover:bg-[#34332f] disabled:opacity-60"
                 disabled={isSaving || isUploading || isArchiving}

@@ -1,5 +1,5 @@
 import { useMemo, useState, type PropsWithChildren } from 'react'
-import { productDetails } from '../data/productDetails'
+import { useStoreCatalog } from './useStoreCatalog'
 import {
   CartCountContext,
   type CartItem,
@@ -75,60 +75,76 @@ function readStoredCart(): StoredCart {
       continue
     }
 
-    const product = productDetails.find(
-      (item) => item.slug === candidate.productSlug,
-    )
-    const variantId = `${candidate.color}|${candidate.size}`
-    const stock = product?.stockByVariant[variantId]
-
-    if (!product || !stock) {
-      adjustedItems = true
-      continue
-    }
-
-    const quantity = Math.min(candidate.quantity, stock)
-    if (quantity !== candidate.quantity) adjustedItems = true
-
     const item: CartItem = {
-      productSlug: product.slug,
+      productSlug: candidate.productSlug,
       color: candidate.color,
       size: candidate.size,
-      quantity,
+      quantity: candidate.quantity,
     }
     const id = getLineId(item.productSlug, item.color, item.size)
     const previous = itemsById.get(id)
 
     if (previous) {
-      const combinedQuantity = Math.min(previous.quantity + item.quantity, stock)
-      if (combinedQuantity !== previous.quantity + item.quantity) {
-        adjustedItems = true
-      }
-      itemsById.set(id, { ...item, quantity: combinedQuantity })
+      itemsById.set(id, { ...item, quantity: previous.quantity + item.quantity })
     } else {
       itemsById.set(id, item)
     }
   }
 
   if (adjustedItems) {
-    console.warn('Unavailable or over-stock saved cart items were adjusted.')
+    console.warn('Invalid saved cart items were ignored.')
   }
 
   return {
     items: Array.from(itemsById.values()),
     notice: adjustedItems
-      ? 'Some saved items were updated because their variants or stock changed.'
+      ? 'Some invalid saved items were removed.'
       : '',
   }
 }
 
 export function CartCountProvider({ children }: PropsWithChildren) {
+  const {
+    products,
+    isLoading: isCatalogLoading,
+    error: catalogError,
+  } = useStoreCatalog()
   const [storedCart] = useState(readStoredCart)
-  const [items, setItems] = useState(storedCart.items)
+  const [storedItems, setStoredItems] = useState(storedCart.items)
   const [notice, setNotice] = useState(storedCart.notice)
   const [isCartOpen, setIsCartOpen] = useState(false)
+  const [adjustmentDismissed, setAdjustmentDismissed] = useState(false)
+  const cartState = useMemo(() => {
+    if (isCatalogLoading || catalogError) {
+      return { items: storedItems, adjusted: false }
+    }
+
+    let adjusted = false
+    const items = storedItems.flatMap((item) => {
+      const product = products.find(
+        (candidate) => candidate.slug === item.productSlug,
+      )
+      const stock = product?.stockByVariant[`${item.color}|${item.size}`] ?? 0
+      if (stock < 1) {
+        adjusted = true
+        return []
+      }
+      const quantity = Math.min(item.quantity, stock)
+      if (quantity !== item.quantity) adjusted = true
+      return [{ ...item, quantity }]
+    })
+    return { items, adjusted }
+  }, [catalogError, isCatalogLoading, products, storedItems])
+  const items = cartState.items
+  const visibleNotice =
+    notice ||
+    (!adjustmentDismissed && cartState.adjusted
+      ? 'Some saved items are unavailable or have changed stock.'
+      : '')
 
   function persistItems(nextItems: CartItem[]) {
-    setItems(nextItems)
+    setStoredItems(nextItems)
+    setAdjustmentDismissed(false)
 
     try {
       window.localStorage.setItem(
@@ -145,7 +161,7 @@ export function CartCountProvider({ children }: PropsWithChildren) {
   const cartLines = useMemo<CartLine[]>(
     () =>
       items.flatMap((item) => {
-        const product = productDetails.find(
+        const product = products.find(
           (entry) => entry.slug === item.productSlug,
         )
         if (!product) return []
@@ -160,7 +176,7 @@ export function CartCountProvider({ children }: PropsWithChildren) {
           },
         ]
       }),
-    [items],
+    [items, products],
   )
 
   const itemCount = useMemo(
@@ -186,7 +202,9 @@ export function CartCountProvider({ children }: PropsWithChildren) {
       throw new RangeError('Cart item quantity must be a positive integer.')
     }
 
-    const product = productDetails.find((item) => item.slug === productSlug)
+    if (isCatalogLoading) throw new Error('Products are still loading.')
+    if (catalogError) throw new Error('Products could not be loaded. Please try again.')
+    const product = products.find((item) => item.slug === productSlug)
     const stock = product?.stockByVariant[`${color}|${size}`]
 
     if (!product || stock === undefined) {
@@ -228,7 +246,7 @@ export function CartCountProvider({ children }: PropsWithChildren) {
     )
     if (!item) throw new Error('This item is no longer in your shopping bag.')
 
-    const product = productDetails.find(
+    const product = products.find(
       (entry) => entry.slug === item.productSlug,
     )
     const stock = product?.stockByVariant[`${item.color}|${item.size}`] ?? 0
@@ -265,12 +283,15 @@ export function CartCountProvider({ children }: PropsWithChildren) {
         itemCount,
         estimatedSubtotal,
         isCartOpen,
-        notice,
+        notice: visibleNotice,
         addItem,
         updateQuantity,
         removeItem,
         clearCart,
-        clearNotice: () => setNotice(''),
+        clearNotice: () => {
+          setNotice('')
+          setAdjustmentDismissed(true)
+        },
         openCart: () => setIsCartOpen(true),
         closeCart: () => setIsCartOpen(false),
       }}

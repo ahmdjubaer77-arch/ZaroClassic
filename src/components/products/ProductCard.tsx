@@ -1,12 +1,13 @@
 import { ArrowRight, Eye, Heart, ShoppingBag, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { HomeProduct } from '../../data/homepage'
+import { formatPrice } from '../../lib/formatPrice'
+import type { StorefrontProduct } from '../../lib/storefrontApi'
 import { useCustomerWishlist } from '../../context/useCustomerWishlist'
 import { CustomerApiError } from '../../lib/customerApi'
 
 type ProductCardProps = {
-  product: HomeProduct
+  product: StorefrontProduct
   variant?: 'default' | 'editorial' | 'shop' | 'list'
   badge?: string
 }
@@ -177,12 +178,15 @@ export function ProductCard({
           >
             {product.name}
           </Link>
-          <span
-            className={`shrink-0 font-semibold leading-tight text-obsidian ${
-              isEditorial || isShop ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
-            }`}
-          >
-            {product.price}
+          <span className="flex shrink-0 flex-wrap items-baseline gap-x-2 font-semibold leading-tight text-obsidian">
+            <span className={isEditorial || isShop ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'}>
+              {product.price}
+            </span>
+            {product.priceValue < product.regularPriceValue && (
+              <span className="text-xs font-normal text-ink-muted line-through">
+                {formatPrice(product.regularPriceValue)}
+              </span>
+            )}
           </span>
         </div>
         {product.swatches && (
@@ -246,8 +250,7 @@ export function ProductCard({
               </h2>
               <p className="mt-3 text-lg font-semibold">{product.price}</p>
               <p className="mt-4 text-sm leading-6 text-ink-muted">
-                Considered design, quality materials, and an easy fit made for
-                everyday wear.
+                {product.description}
               </p>
               <Link
                 className="glass-button glass-button-dark mt-auto inline-flex min-h-12 items-center justify-center gap-2 px-5 text-xs font-semibold uppercase tracking-[0.1em]"

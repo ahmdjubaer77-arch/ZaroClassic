@@ -12,6 +12,7 @@ import {
   Package,
   Pencil,
   Plus,
+  Trash2,
   Users,
 } from 'lucide-react'
 import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react'
@@ -29,6 +30,7 @@ import {
 } from '../components/admin/AdminPrimitives'
 import { Input } from '../components/ui/Input'
 import { useAdminResource } from '../hooks/useAdminResource'
+import { useStoreCatalog } from '../context/useStoreCatalog'
 import {
   getAdminAnalytics,
   getAdminCategories,
@@ -103,6 +105,7 @@ function ResourceState({
 
 function ProductsWorkspace() {
   const { admin } = useOutletContext<AdminOutletContext>()
+  const { refresh: refreshCatalog } = useStoreCatalog()
   const [search, setSearch] = useState('')
   const [appliedSearch, setAppliedSearch] = useState('')
   const [actionError, setActionError] = useState('')
@@ -131,6 +134,7 @@ function ProductsWorkspace() {
       await setProductActive(product._id, !product.isActive)
       setStatusNotice(`${product.name} is now ${product.isActive ? 'inactive' : 'active'}.`)
       refresh()
+      void refreshCatalog()
     } catch (caughtError) {
       setActionError(
         caughtError instanceof Error ? caughtError.message : 'Product status update failed.',
@@ -301,7 +305,10 @@ function ProductsWorkspace() {
           canArchive={canManageStatus}
           categories={categoriesResult.data}
           onClose={() => setEditorProduct(undefined)}
-          onSaved={refresh}
+          onSaved={() => {
+            refresh()
+            void refreshCatalog()
+          }}
           product={editorProduct}
         />
       )}
@@ -311,6 +318,7 @@ function ProductsWorkspace() {
 
 function CategoriesWorkspace() {
   const { admin } = useOutletContext<AdminOutletContext>()
+  const { refresh: refreshCatalog } = useStoreCatalog()
   const [editorCategory, setEditorCategory] = useState<AdminCategory | null | undefined>(undefined)
   const [updatingId, setUpdatingId] = useState('')
   const [actionError, setActionError] = useState('')
@@ -327,6 +335,7 @@ function CategoriesWorkspace() {
       await setAdminCategoryActive(category._id, !category.isActive)
       setStatusNotice(`${category.name} is now ${category.isActive ? 'inactive' : 'active'}.`)
       refresh()
+      void refreshCatalog()
     } catch (caughtError) {
       setActionError(
         caughtError instanceof Error
@@ -446,7 +455,10 @@ function CategoriesWorkspace() {
           categories={data.data}
           category={editorCategory}
           onClose={() => setEditorCategory(undefined)}
-          onSaved={refresh}
+          onSaved={() => {
+            refresh()
+            void refreshCatalog()
+          }}
         />
       )}
     </>
@@ -694,6 +706,7 @@ type InventoryLine = {
 
 function InventoryWorkspace() {
   const { admin } = useOutletContext<AdminOutletContext>()
+  const { refresh: refreshCatalog } = useStoreCatalog()
   const [lowOnly, setLowOnly] = useState(false)
   const [selectedVariant, setSelectedVariant] = useState<{
     product: AdminProduct
@@ -790,7 +803,10 @@ function InventoryWorkspace() {
       {selectedVariant && (
         <InventoryAdjustmentDialog
           canAdjust={isStoreManager(admin.role)}
-          onAdjusted={refresh}
+          onAdjusted={() => {
+            refresh()
+            void refreshCatalog()
+          }}
           onClose={() => setSelectedVariant(null)}
           product={selectedVariant.product}
           variant={selectedVariant.variant}
@@ -1188,12 +1204,99 @@ function SettingsWorkspace() {
         zoneIndex === index ? { ...zone, ...patch } : zone,
       ),
     )
+    setSaveError('')
+    setSaved(false)
+  }
+
+  function addZone() {
+    if (zones.length >= 20) {
+      setSaveError('You can configure up to 20 delivery zones.')
+      return
+    }
+    let sequence = zones.length + 1
+    let code = `zone_${sequence}`
+    while (zones.some((zone) => zone.code === code)) {
+      sequence += 1
+      code = `zone_${sequence}`
+    }
+    setDraftZones([
+      ...zones,
+      {
+        code,
+        name: `New zone ${sequence}`,
+        cities: [],
+        deliveryFee: null,
+        estimatedMinDays: 3,
+        estimatedMaxDays: 7,
+        isFallback: false,
+        isActive: true,
+      },
+    ])
+    setSaveError('')
+    setSaved(false)
+  }
+
+  function removeZone(index: number) {
+    const zone = zones[index]
+    if (!zone || zone.code === 'inside_dhaka' || zone.code === 'outside_dhaka') {
+      return
+    }
+    setDraftZones(zones.filter((_, zoneIndex) => zoneIndex !== index))
+    setSaveError('')
     setSaved(false)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (isSaving) return
+    if (zones.length < 2 || zones.length > 20) {
+      setSaveError('Configure between 2 and 20 delivery zones.')
+      return
+    }
+    const insideDhaka = zones.find((zone) => zone.code === 'inside_dhaka')
+    const outsideDhaka = zones.find((zone) => zone.code === 'outside_dhaka')
+    if (
+      !insideDhaka?.isActive ||
+      insideDhaka.isFallback ||
+      !insideDhaka.cities.some(
+        (city) => city.trim().toLowerCase().replace(/\s+/g, ' ') === 'dhaka',
+      ) ||
+      !outsideDhaka?.isActive ||
+      !outsideDhaka.isFallback ||
+      zones.filter((zone) => zone.isFallback).length !== 1
+    ) {
+      setSaveError('Keep Inside Dhaka active with Dhaka assigned, and keep Outside Dhaka active as the only fallback zone.')
+      return
+    }
+    const assignedCities = new Set<string>()
+    for (const zone of zones) {
+      if (
+        zone.deliveryFee == null ||
+        !Number.isFinite(zone.deliveryFee) ||
+        zone.deliveryFee < 0
+      ) {
+        setSaveError(`Set a valid delivery fee for ${zone.name}.`)
+        return
+      }
+      if (
+        !Number.isInteger(zone.estimatedMinDays) ||
+        !Number.isInteger(zone.estimatedMaxDays) ||
+        zone.estimatedMinDays < 0 ||
+        zone.estimatedMaxDays < zone.estimatedMinDays ||
+        zone.estimatedMaxDays > 60
+      ) {
+        setSaveError(`Set a valid delivery window for ${zone.name}.`)
+        return
+      }
+      for (const city of zone.cities) {
+        const cityKey = city.trim().toLowerCase().replace(/\s+/g, ' ')
+        if (!cityKey || assignedCities.has(cityKey)) {
+          setSaveError(`Remove empty or duplicate city assignments in ${zone.name}.`)
+          return
+        }
+        assignedCities.add(cityKey)
+      }
+    }
     setIsSaving(true)
     setSaveError('')
     setSaved(false)
@@ -1225,21 +1328,31 @@ function SettingsWorkspace() {
               <div>
                 <h2 className="font-display text-2xl">Delivery zones</h2>
                 <p className="mt-1 text-xs text-ink-muted">
-                  Currency: {data.currency}. City matches take precedence over the fallback zone.
+                  Currency: {data.currency}. Set a fee for every zone; city matches take precedence over Outside Dhaka.
                 </p>
               </div>
-              <button
-                className="inline-flex min-h-10 items-center justify-center gap-2 bg-obsidian px-4 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#34332f] disabled:opacity-60"
-                disabled={isSaving}
-                type="submit"
-              >
-                {isSaving ? (
-                  <LoaderCircle aria-hidden="true" className="animate-spin" size={14} />
-                ) : saved ? (
-                  <Check aria-hidden="true" size={14} />
-                ) : null}
-                {isSaving ? 'Saving…' : saved ? 'Saved' : 'Save settings'}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className="inline-flex min-h-10 items-center justify-center gap-2 border border-border bg-white px-4 text-[0.65rem] font-semibold uppercase tracking-[0.12em] transition-colors hover:border-obsidian disabled:opacity-60"
+                  disabled={isSaving || zones.length >= 20}
+                  onClick={addZone}
+                  type="button"
+                >
+                  <Plus aria-hidden="true" size={14} /> Add zone
+                </button>
+                <button
+                  className="inline-flex min-h-10 items-center justify-center gap-2 bg-obsidian px-4 text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:bg-[#34332f] disabled:opacity-60"
+                  disabled={isSaving}
+                  type="submit"
+                >
+                  {isSaving ? (
+                    <LoaderCircle aria-hidden="true" className="animate-spin" size={14} />
+                  ) : saved ? (
+                    <Check aria-hidden="true" size={14} />
+                  ) : null}
+                  {isSaving ? 'Saving…' : saved ? 'Saved' : 'Save settings'}
+                </button>
+              </div>
             </div>
 
             {saveError && (
@@ -1263,7 +1376,21 @@ function SettingsWorkspace() {
                       </p>
                       <h3 className="mt-1 font-display text-xl">{zone.name}</h3>
                     </div>
-                    <AdminStatusBadge status={zone.isActive ? 'active' : 'inactive'} />
+                    <div className="flex items-center gap-3">
+                      <AdminStatusBadge status={zone.isActive ? 'active' : 'inactive'} />
+                      {zone.code !== 'inside_dhaka' &&
+                        zone.code !== 'outside_dhaka' && (
+                          <button
+                            aria-label={`Remove ${zone.name}`}
+                            className="grid size-9 place-items-center text-ink-muted transition-colors hover:bg-red-50 hover:text-red-800 disabled:opacity-50"
+                            disabled={isSaving}
+                            onClick={() => removeZone(index)}
+                            type="button"
+                          >
+                            <Trash2 aria-hidden="true" size={15} />
+                          </button>
+                        )}
+                    </div>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Input
@@ -1327,6 +1454,11 @@ function SettingsWorkspace() {
                     <label className="inline-flex items-center gap-2 text-xs">
                       <input
                         checked={zone.isActive}
+                        disabled={
+                          isSaving ||
+                          zone.code === 'inside_dhaka' ||
+                          zone.code === 'outside_dhaka'
+                        }
                         onChange={(event) => updateZone(index, { isActive: event.currentTarget.checked })}
                         type="checkbox"
                       />
@@ -1335,10 +1467,11 @@ function SettingsWorkspace() {
                     <label className="inline-flex items-center gap-2 text-xs">
                       <input
                         checked={zone.isFallback}
+                        disabled={isSaving || zone.code !== 'outside_dhaka'}
                         onChange={(event) => updateZone(index, { isFallback: event.currentTarget.checked })}
                         type="checkbox"
                       />
-                      Fallback zone
+                      Outside Dhaka fallback
                     </label>
                   </div>
                 </section>

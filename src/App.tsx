@@ -3,6 +3,7 @@ import { HomePage } from './components/home/HomePage'
 import { AdminLayout } from './components/layout/AdminLayout'
 import { CustomerLayout } from './components/layout/CustomerLayout'
 import { CartCountProvider } from './context/CartCountProvider'
+import { StoreCatalogProvider } from './context/StoreCatalogProvider'
 import { AdminPage } from './pages/AdminPage'
 import { AdminLoginPage } from './pages/AdminLoginPage'
 import { AdminWorkspacePage } from './pages/AdminWorkspacePage'
@@ -21,8 +22,9 @@ import { ShopPage } from './pages/ShopPage'
 
 function App() {
   return (
-    <CartCountProvider>
-      <BrowserRouter>
+    <BrowserRouter>
+      <StoreCatalogProvider>
+        <CartCountProvider>
         <Routes>
           <Route element={<CustomerLayout />}>
             <Route index element={<HomePage />} />
@@ -32,16 +34,7 @@ function App() {
             />
             <Route path="category/:slug" element={<CategoryPage />} />
             <Route path="product/:slug" element={<ProductPage />} />
-            <Route
-              path="collections"
-              element={
-                <RoutePlaceholderPage
-                  description="Discover the pieces and edits that define the ZaroClassic wardrobe."
-                  eyebrow="ZaroClassic / Collections"
-                  title="Collections"
-                />
-              }
-            />
+            <Route path="collections" element={<ShopPage />} />
             <Route
               path="about"
               element={
@@ -144,8 +137,9 @@ function App() {
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
-      </BrowserRouter>
-    </CartCountProvider>
+        </CartCountProvider>
+      </StoreCatalogProvider>
+    </BrowserRouter>
   )
 }
 

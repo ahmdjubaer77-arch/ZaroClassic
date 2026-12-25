@@ -1,10 +1,10 @@
 import { ChevronDown, ChevronUp, X, ZoomIn } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { ProductImage } from '../../data/productDetails'
+import type { StorefrontProduct } from '../../lib/storefrontApi'
 
 type ProductGalleryProps = {
   description: string
-  images: ProductImage[]
+  images: StorefrontProduct['images']
   productName: string
 }
 
@@ -14,7 +14,8 @@ export function ProductGallery({
   productName,
 }: ProductGalleryProps) {
   const [activeIndex, setActiveIndex] = useState(0)
-  const [zoomImage, setZoomImage] = useState<ProductImage | null>(null)
+  const [zoomImage, setZoomImage] =
+    useState<StorefrontProduct['images'][number] | null>(null)
   const [isPaused, setIsPaused] = useState(false)
   const zoomDialog = useRef<HTMLDialogElement>(null)
   const activeImage = images[activeIndex]

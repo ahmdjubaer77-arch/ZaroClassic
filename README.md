@@ -47,6 +47,14 @@ The health endpoint is `GET http://localhost:5000/api/v1/health`. It returns
 the API status, current timestamp, and process uptime. Development mode logs
 requests; errors are returned through centralized middleware.
 
+## Storefront catalog
+
+The storefront loads products and categories from the public `/api/products`
+and `/api/categories` endpoints. The home page, shop, collection, category,
+product-detail, and cart views use the active database records, including their
+prices, discounts, images, descriptions, variants, and stock. Product and
+category changes made in the admin workspace refresh the storefront catalog.
+
 ## Vercel and Render deployment
 
 The Vercel project serves the Vite build and proxies `/api/*` requests to the
@@ -177,6 +185,10 @@ Configure delivery zones through `GET /api/admin/settings/shipping` and
 include the `inside_dhaka` zone with `dhaka` in its `cities`, plus one active
 `outside_dhaka` fallback zone. Each zone has a non-negative `deliveryFee`,
 `estimatedMinDays`, `estimatedMaxDays`, city list, and active/fallback flags.
+Admin **Settings → Delivery zones** supports adding/removing custom zones and
+editing their fees, delivery estimates, and assigned cities. Set a fee for
+every zone; checkout resolves exact city matches before using the Outside Dhaka
+fallback.
 Only owner/admin sessions may change delivery rates; write requests require
 the CSRF header. Exact city matches take precedence over the fallback zone,
 so admins can also add city-specific zones. Rates are unconfigured by default,

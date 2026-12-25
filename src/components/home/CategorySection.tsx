@@ -1,9 +1,17 @@
-import { categories } from '../../data/homepage'
+import type { StorefrontCategory } from '../../lib/storefrontApi'
 import { PageContainer } from '../layout/PageContainer'
 import { CategoryGrid } from './CategoryGrid'
 import { SectionHeading } from './SectionHeading'
 
-export function CategorySection() {
+export function CategorySection({
+  categories,
+  isLoading,
+  error,
+}: {
+  categories: StorefrontCategory[]
+  isLoading: boolean
+  error: string
+}) {
   return (
     <section
       aria-labelledby="category-title"
@@ -18,7 +26,13 @@ export function CategorySection() {
           titleId="category-title"
           title="Shop by Category"
         />
-        <CategoryGrid categories={categories} />
+        {categories.length ? (
+          <CategoryGrid categories={categories} />
+        ) : (
+          <p aria-live="polite" className="py-12 text-center text-sm text-ink-muted" role={error ? 'alert' : undefined}>
+            {isLoading ? 'Loading categories…' : error || 'No categories available yet.'}
+          </p>
+        )}
       </PageContainer>
     </section>
   )
