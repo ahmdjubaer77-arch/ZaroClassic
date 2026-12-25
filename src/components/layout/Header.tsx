@@ -90,12 +90,16 @@ export function Header({
       ? 'fixed inset-x-0 top-0 z-50'
       : 'absolute inset-x-0 top-0 z-50'
     : isShopPage
-      ? 'shop-header sticky top-0 z-50'
-      : 'glass-header sticky top-0 z-50 border-b'
+      ? 'shop-header sticky -top-9 z-50'
+      : 'glass-header sticky -top-9 z-50 border-b'
 
   return (
     <header className={headerClassName}>
-      <div hidden={isScrolled}>
+      <div
+        aria-hidden={!isHomePage && isScrolled}
+        hidden={isHomePage && isScrolled}
+        inert={!isHomePage && isScrolled}
+      >
         <AnnouncementBar />
       </div>
       <PageContainer
